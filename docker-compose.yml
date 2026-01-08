@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  # 1. Base de Datos MySQL
+  db:
+    image: mysql/mysql-server:8.0
+    container_name: mysql-db
+    environment:
+      # Credenciales para el contenedor, usadas por la API
+      MYSQL_ROOT_PASSWORD: root_pass
+      MYSQL_DATABASE: tickets_db
+      MYSQL_USER: tickets_user
+      MYSQL_PASSWORD: tickets_pass
+    volumes:
+      # Monta el script de inicialización
+      - ./db_setup:/docker-entrypoint-initdb.d
+    # Ocultamos el puerto de la DB de la red host por seguridad, 
+    # solo es accesible por los contenedores internos
+    # ports:
+    #   - "3306:3306" 
+
+  # 2. Instancia 1 de la API (Réplica)
+  api-instance-1:
+    build: .
+    container_name: api-instance-1
+    environment:
+      # Puntos a la DB service name dentro de la red Docker
+      DB_HOST: db
+    depends_on:
+      - db # Espera a que la DB esté lista (o al menos arrancando)
+
+  # 3. Instancia 2 de la API (Réplica)
+  api-instance-2:
+    build: .
+    container_name: api-instance-2
+    environment:
+      DB_HOST: db
+    depends_on:
+      - db
+
+  # 4. Instancia 3 de la API (Réplica)
+  api-instance-3:
+    build: .
+    container_name: api-instance-3
+    environment:
+      DB_HOST: db
+    depends_on:
+      - db
+
+  # 5. Balanceador de Carga NGINX
+  nginx:
+    image: nginx:latest
+    container_name: nginx-lb
+    ports:
+      # Expone el puerto 80 del NGINX al puerto 8080 del host
+      - "8080:80"
+    volumes:
+      # Monta el archivo de configuración de NGINX
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api-instance-1
+      - api-instance-2
+      - api-instance-3
